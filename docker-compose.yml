@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: chinook
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it}
+      NLQ_RO_PASSWORD: ${NLQ_RO_PASSWORD:?copy .env.example to .env and set it}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once on an empty volume: 01_chinook.sql loads Chinook, 02_readonly.sh creates the API role,
+      # 03_financial.sh loads the Czech bank data if db/financial/financial.sql.gz has been built.
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h 127.0.0.1 matters: during first-time init Postgres only listens on a unix socket,
+      # so a TCP check stays red until the init scripts have finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d chinook"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+    # With an NVIDIA GPU and the container toolkit installed, uncomment:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  backend:
+    build: ./backend
+    environment:
+      # A dataset whose database is missing is skipped at startup, so this works with or
+      # without the financial data.
+      DATASETS: >-
+        {"chinook": "postgresql://nlq_readonly:${NLQ_RO_PASSWORD}@postgres:5432/chinook",
+         "financial": "postgresql://nlq_readonly:${NLQ_RO_PASSWORD}@postgres:5432/financial"}
+      LLM_BASE_URL: http://ollama:11434/v1
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b-instruct}
+      API_KEY: ${API_KEY:-}
+      CORS_ORIGINS: http://localhost:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    environment:
+      API_KEY: ${API_KEY:-}
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  ollama:
