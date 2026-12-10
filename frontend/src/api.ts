@@ -27,10 +27,18 @@ export async function streamChat(
   onEvent: (event: AgentEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  // The API uses the ten most recent messages and accepts 2,000 characters per message.
+  // Keep the full transcript on screen, including long model answers.
+  const history = messages.slice(-10).map((message) => {
+    if (message.role === "assistant" && message.content.length > 2000) {
+      return { ...message, content: Array.from(message.content).slice(0, 2000).join("") };
+    }
+    return message;
+  });
   const response = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(dataset ? { messages, dataset } : { messages }),
+    body: JSON.stringify({ messages: history, dataset: dataset ?? undefined }),
     signal,
   });
 
@@ -42,11 +50,14 @@ export async function streamChat(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const parser = new SseParser();
+  let finished = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     for (const event of parser.push(decoder.decode(value, { stream: true }))) {
       onEvent(event);
+      if (event.type === "done" || event.type === "error") finished = true;
     }
   }
+  if (!finished) throw new ApiError("The stream ended before the answer was complete.", response.status);
 }

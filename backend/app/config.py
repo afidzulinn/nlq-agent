@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://nlq_readonly:nlq_readonly@localhost:5432/chinook"
     datasets: dict[str, str] = {}
     schema_name: str = "public"
+    include_glossary: bool = True
     max_rows: int = 200
     statement_timeout_ms: int = 15000
 

@@ -102,11 +102,20 @@ class NLQAgent:
         )
 
     async def run(self, history: list[dict[str, str]]) -> AsyncIterator[dict[str, Any]]:
+        awaiting_followup_query = any(message["role"] == "assistant" for message in history)
+        system_prompt = self.system_prompt
+        if awaiting_followup_query:
+            system_prompt += (
+                "\nUse earlier turns to resolve the metric, filters and answer format. "
+                "For a follow-up asking for data, call run_sql again with the current filters "
+                "and wait for its result. Ask a clarifying question if the request is ambiguous."
+            )
         conversation: list[dict[str, Any]] = [
-            {"role": "system", "content": self.system_prompt},
+            {"role": "system", "content": system_prompt},
             *history,
         ]
         steps = 0
+        retried_ungrounded_answer = False
         try:
             while steps < self.settings.max_steps:
                 steps += 1
@@ -124,7 +133,8 @@ class NLQAgent:
                     delta = chunk.choices[0].delta
                     if delta.content:
                         content += delta.content
-                        yield {"type": "token", "text": delta.content}
+                        if not awaiting_followup_query:
+                            yield {"type": "token", "text": delta.content}
                     for part in delta.tool_calls or []:
                         slot = calls.setdefault(part.index, {"id": "", "name": "", "args": ""})
                         if part.id:
@@ -134,6 +144,17 @@ class NLQAgent:
                         if part.function and part.function.arguments:
                             slot["args"] += part.function.arguments
 
+                # Hold a follow-up draft until we can distinguish a tool call, a clarification,
+                # and a numerical claim. Never display a discarded draft as the final answer.
+                if awaiting_followup_query and content:
+                    if not calls and any(c.isdecimal() for c in content) and not content.rstrip().endswith("?"):
+                        if retried_ungrounded_answer:
+                            yield {"type": "error", "message": "The model could not verify its answer with a query."}
+                            return
+                        conversation[0]["content"] += "\nYour next step must call run_sql to verify the numerical result."
+                        retried_ungrounded_answer = True
+                        continue
+                    yield {"type": "token", "text": content}
                 if not calls:
                     yield {"type": "done", "steps": steps}
                     return
@@ -161,6 +182,8 @@ class NLQAgent:
                     }
                     ui_event, model_payload = await self._run_tool(call["id"], name, raw_args)
                     yield ui_event
+                    if name == "run_sql" and ui_event["ok"]:
+                        awaiting_followup_query = False
                     conversation.append(
                         {
                             "role": "tool",

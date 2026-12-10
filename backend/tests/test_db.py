@@ -65,6 +65,16 @@ async def test_financial_schema_text_carries_the_glossary(financial_db):
     assert "FOREIGN KEY (account_id) REFERENCES account(account_id)" in text
 
 
+async def test_glossary_can_be_withheld_from_prompt_and_table_tool(financial_db):
+    financial_db.include_glossary = False
+    text = await financial_db.load_schema_text()
+    assert "  -- " not in text
+    assert "FOREIGN KEY (account_id) REFERENCES account(account_id)" in text
+    info = await financial_db.describe_table("loan")
+    assert all("description" not in col for col in info["columns"])
+    assert len(info["sample_rows"]) == 3
+
+
 async def test_financial_description_comes_from_the_database_comment(financial_db):
     assert "Czech bank" in await financial_db.load_description()
 

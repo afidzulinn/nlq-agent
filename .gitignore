@@ -6,3 +6,4 @@ node_modules/
 dist/
 .venv/
 db/financial/financial.sql.gz
+eval/results/

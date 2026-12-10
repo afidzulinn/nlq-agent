@@ -55,6 +55,7 @@ async def lifespan(app: FastAPI):
             db = await Database.connect(
                 url,
                 schema=settings.schema_name,
+                include_glossary=settings.include_glossary,
                 max_rows=settings.max_rows,
                 timeout_ms=settings.statement_timeout_ms,
             )

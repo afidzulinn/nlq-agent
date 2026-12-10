@@ -37,27 +37,45 @@ services:
     environment:
       # A dataset whose database is missing is skipped at startup, so this works with or
       # without the financial data.
-      DATASETS: >-
+      DATASETS: &dataset_urls >-
         {"chinook": "postgresql://nlq_readonly:${NLQ_RO_PASSWORD}@postgres:5432/chinook",
          "financial": "postgresql://nlq_readonly:${NLQ_RO_PASSWORD}@postgres:5432/financial"}
-      LLM_BASE_URL: http://ollama:11434/v1
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b-instruct}
+      INCLUDE_GLOSSARY: ${INCLUDE_GLOSSARY:-true}
       API_KEY: ${API_KEY:-}
       CORS_ORIGINS: http://localhost:8080
     depends_on:
       postgres:
         condition: service_healthy
-      ollama:
-        condition: service_started
 
   frontend:
     build: ./frontend
     environment:
       API_KEY: ${API_KEY:-}
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
     depends_on:
       - backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/datasets"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  eval:
+    profiles: ["eval"]
+    build: ./backend
+    working_dir: /eval
+    volumes:
+      - ./eval:/eval:ro
+    entrypoint: ["python", "-u", "/eval/run_eval.py"]
+    environment:
+      DATASETS: *dataset_urls
+      EVAL_API_URL: http://frontend
+    depends_on:
+      frontend:
+        condition: service_healthy
 
 volumes:
   pgdata:

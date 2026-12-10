@@ -53,6 +53,20 @@ jobs:
             --db postgresql://nlq_readonly:ci_readonly@localhost:5432/chinook
           python eval/run_eval.py --check-reference --questions eval/bird_financial.jsonl \
             --db postgresql://nlq_readonly:ci_readonly@localhost:5432/financial
+          python eval/run_eval.py --check-reference --questions eval/conversations.jsonl \
+            --db postgresql://nlq_readonly:ci_readonly@localhost:5432/chinook
+
+  compose:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:compose.smoke.yml
+      POSTGRES_PASSWORD: ci_owner
+      NLQ_RO_PASSWORD: ci_reader
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait --wait-timeout 120 frontend
+      - name: Ask a question through nginx using the scripted model
+        run: docker compose run --build --rm -T eval --dataset chinook --limit 1
 
   frontend:
     runs-on: ubuntu-latest

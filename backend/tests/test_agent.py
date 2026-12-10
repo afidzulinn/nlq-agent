@@ -42,6 +42,36 @@ async def test_database_description_goes_into_the_system_prompt():
     assert "About this database: A Czech bank." in llm.calls[0]["messages"][0]["content"]
 
 
+FOLLOW_UP = [
+    {"role": "user", "content": "How many invoices in the first period?"},
+    {"role": "assistant", "content": "83 invoices."},
+    {"role": "user", "content": "And in the next period?"},
+]
+
+
+async def test_numeric_follow_up_uses_fresh_sql_and_hides_the_discarded_answer():
+    turns = [
+        [text_chunk("152 invoices.")],
+        [tool_chunk(call_id="new", name="run_sql", arguments='{"query":"SELECT COUNT(*) FROM invoice"}')],
+        [text_chunk("80 "), text_chunk("invoices.")],
+    ]
+    agent, _, db = make_agent(turns, [rows(["count"], [[80]])])
+    events = await collect(agent, FOLLOW_UP)
+    assert db.queries == ["SELECT COUNT(*) FROM invoice"]
+    assert kinds(events) == ["tool_call", "tool_result", "token", "token", "done"]
+    assert "".join(e["text"] for e in events if e["type"] == "token") == "80 invoices."
+
+
+async def test_repeated_unverified_followup_ends_with_an_error():
+    agent, _, _ = make_agent([[text_chunk("152")], [text_chunk("152")]])
+    assert kinds(await collect(agent, FOLLOW_UP)) == ["error"]
+
+
+async def test_followup_can_ask_about_a_year_without_running_sql():
+    agent, _, _ = make_agent([[text_chunk("Do you mean 2025?")]])
+    assert kinds(await collect(agent, FOLLOW_UP)) == ["token", "done"]
+
+
 async def test_run_sql_then_final_answer():
     sql = "SELECT COUNT(*) FROM genre"
     turns = [

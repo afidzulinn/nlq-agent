@@ -24,7 +24,8 @@ function toHistory(turns: Turn[]): ChatMessage[] {
   return turns
     .map((turn): ChatMessage | null => {
       if (turn.role === "user") return { role: "user", content: turn.text };
-      return turn.answer.trim() ? { role: "assistant", content: turn.answer.trim() } : null;
+      if (turn.status === "done" && turn.answer.trim()) return { role: "assistant", content: turn.answer.trim() };
+      return null;
     })
     .filter((m): m is ChatMessage => m !== null);
 }
@@ -72,7 +73,6 @@ export default function App() {
     abortRef.current = controller;
     try {
       await streamChat(history, dataset, (event) => updateLast((turn) => applyEvent(turn, event)), controller.signal);
-      updateLast((turn) => (turn.status === "streaming" ? { ...turn, status: "done" } : turn));
     } catch (err) {
       if (controller.signal.aborted) {
         updateLast((turn) => ({ ...turn, status: "stopped" }));

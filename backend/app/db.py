@@ -45,11 +45,13 @@ class Database:
         pool: AsyncConnectionPool,
         *,
         schema: str = "public",
+        include_glossary: bool = True,
         max_rows: int = 200,
         timeout_ms: int = 5000,
     ) -> None:
         self.pool = pool
         self.schema = schema
+        self.include_glossary = include_glossary
         self.max_rows = max_rows
         self.timeout_ms = timeout_ms
         self.table_names: set[str] = set()
@@ -60,6 +62,7 @@ class Database:
         url: str,
         *,
         schema: str = "public",
+        include_glossary: bool = True,
         max_rows: int = 200,
         timeout_ms: int = 5000,
     ) -> "Database":
@@ -75,7 +78,7 @@ class Database:
             open=False,
         )
         await pool.open(wait=True, timeout=30)
-        return cls(pool, schema=schema, max_rows=max_rows, timeout_ms=timeout_ms)
+        return cls(pool, schema=schema, include_glossary=include_glossary, max_rows=max_rows, timeout_ms=timeout_ms)
 
     async def close(self) -> None:
         await self.pool.close()
@@ -119,7 +122,7 @@ class Database:
             columns = []
             for name, dtype, nullable, comment in await cur.fetchall():
                 column = {"name": name, "type": dtype, "nullable": nullable == "YES"}
-                if comment:
+                if self.include_glossary and comment:
                     column["description"] = comment
                 columns.append(column)
         sample = await self._execute(
@@ -180,7 +183,7 @@ class Database:
         notes: dict[str, list[str]] = {}
         for table, column, dtype, comment in column_rows:
             columns.setdefault(table, []).append(f"{column} {dtype}")
-            if comment:
+            if self.include_glossary and comment:
                 notes.setdefault(table, []).append(f"{column}: {comment}")
         constraints: dict[str, list[str]] = {}
         for table, definition in constraint_rows:
@@ -190,7 +193,7 @@ class Database:
         lines = []
         for table, cols in columns.items():
             lines.append(f"{table}({', '.join(cols)})")
-            if table in table_comments:
+            if self.include_glossary and table in table_comments:
                 lines.append(f"  -- {table_comments[table]}")
             for note in notes.get(table, []):
                 lines.append(f"  -- {note}")

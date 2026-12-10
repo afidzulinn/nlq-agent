@@ -1,0 +1,4 @@
+{"id":"id_invoice_2024","question":"Berapa jumlah faktur pada tahun 2024? Jawab hanya dalam format <jumlah> faktur.","reference_sql":"SELECT COUNT(*) FROM invoice WHERE EXTRACT(YEAR FROM invoice_date) = 2024","answer_template":"{0} faktur"}
+{"id":"id_invoice_2025","follow_up_to":"id_invoice_2024","question":"Kalau tahun 2025? Gunakan format jawaban yang sama.","reference_sql":"SELECT COUNT(*) FROM invoice WHERE EXTRACT(YEAR FROM invoice_date) = 2025","answer_template":"{0} faktur"}
+{"id":"en_invoice_2024","question":"How many invoices were issued in 2024? Answer only in the format <count> invoices.","reference_sql":"SELECT COUNT(*) FROM invoice WHERE EXTRACT(YEAR FROM invoice_date) = 2024","answer_template":"{0} invoices"}
+{"id":"en_invoice_2025","follow_up_to":"en_invoice_2024","question":"And in 2025? Use the same answer format.","reference_sql":"SELECT COUNT(*) FROM invoice WHERE EXTRACT(YEAR FROM invoice_date) = 2025","answer_template":"{0} invoices"}
